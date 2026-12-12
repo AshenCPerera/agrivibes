@@ -51,11 +51,21 @@ def merge_findings(current: dict[str, Finding], update: dict[str, Finding]) -> d
     return current | update
 
 
+class Clarification(TypedDict):
+    """A question Ask First put to the farmer and is waiting on (Case 5). Kept per thread by the checkpointer."""
+
+    question_type: str  # decision, field_state, sell_or_wait, price, ...
+    known: dict[str, str]  # the details gathered so far: field, problem, variety
+    asked: int  # questions asked in a row; never more than MAX_CLARIFICATIONS
+    question: str  # the question just asked, so the service can tell this turn ended on it
+
+
 class AgriVibeState(AgentState):
     """The orchestrator's state: its messages, plus the shared workflow state."""
 
     requirements: NotRequired[Requirements]
     findings: Annotated[dict[str, Finding], merge_findings]
+    clarification: NotRequired[Clarification | None]
 
 
 @dynamic_prompt

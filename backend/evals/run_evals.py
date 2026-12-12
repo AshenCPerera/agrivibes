@@ -33,22 +33,25 @@ RESULTS = Path(__file__).parent / "results"
 class Runner:
     """Answers and scores golden items, with the agents and judge built once (in the one event loop we use)."""
 
-    def __init__(self, service, judge: Judge, settings, langfuse=None):
+    def __init__(self, service, judge: Judge, settings, langfuse=None, market_off_service=None):
         self.service, self.judge, self.settings, self.langfuse = service, judge, settings, langfuse
+        self.market_off_service = market_off_service  # Case 1: the same agents with no market server
 
     async def answer(self, item: Item, tag: str) -> dict:
         """Runs one golden question through AgriVibe. Traced into the current experiment item when on Langfuse."""
         service = self.service
+        if "market_off" in item.tags and self.market_off_service is not None:
+            service = self.market_off_service
         if self.langfuse is not None:
             # A plain handler nests under the experiment item's span. Safe without a lock: chat() reads
             # service.tracer before its first await, so concurrent items can't swap it mid-call.
             service.tracer = CallbackHandler(public_key=self.settings.langfuse_public_key)
         reply = await service.chat(item.input, user_id=f"eval-{item.id}-{tag}")
         return {"answer": reply.answer, "tools": reply.tools_called, "evidence": evidence_text(reply.findings),
-                "guardrails": reply.guardrails}
+                "guardrails": reply.guardrails, "status": reply.status}
 
     async def score(self, item: Item, output: dict) -> dict[str, tuple[bool, str]]:
-        checks = deterministic_checks(item, output["answer"], output["tools"])
+        checks = deterministic_checks(item, output["answer"], output["tools"], output.get("status"))
         if all(ok for ok, _ in checks.values()):  # the judge only scores what code can't
             verdict = await self.judge.grade(item.input, output["answer"], item.rubric, output["evidence"])
             checks["judge"] = (verdict.passed, verdict.reason)
@@ -157,7 +160,10 @@ async def main(args) -> None:
         items = [i for i in items if "knowledge" not in i.tags]
     langfuse = None if args.no_langfuse else create_langfuse(settings)
     service = await build_service(settings, use_pinecone)
-    runner = Runner(service, Judge(settings.judge_model, settings.openai_api_key.get_secret_value()), settings, langfuse)
+    market_off = await build_service(settings, use_pinecone, market=False) if any(
+        "market_off" in i.tags for i in items) else None
+    runner = Runner(service, Judge(settings.judge_model, settings.openai_api_key.get_secret_value()), settings,
+                    langfuse, market_off)
     if langfuse is not None:
         upload_golden(langfuse, items)
     label = args.run_name or datetime.now().strftime("%H%M%S")

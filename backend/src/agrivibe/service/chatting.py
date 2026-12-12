@@ -23,6 +23,16 @@ def tools_called(messages: list[BaseMessage]) -> list[str]:
     return [call["name"] for message in messages if isinstance(message, AIMessage) for call in message.tool_calls]
 
 
+def status(result: dict, answer: str) -> str:
+    """needs_clarification when this turn ended on Ask First's question (Case 5), else answered.
+
+    The pending question stays in the thread state until the farmer answers it, so the answer is
+    compared too: a turn refused by moderation while a question was pending is not a clarification.
+    """
+    pending = result.get("clarification")
+    return "needs_clarification" if pending and pending.get("question") == answer else "answered"
+
+
 class ChatService:
     """Runs the farmer's messages through the orchestrator."""
 
@@ -71,11 +81,13 @@ class ChatService:
         )
         if self.observability is not None and trace_id is not None:
             self.observability.record_events(trace_id, events)
+        answer = result["messages"][-1].text
         return ChatResponse(
             message=message,
             user_id=user_id,
             thread_id=thread_id,
-            answer=result["messages"][-1].text,
+            answer=answer,
+            status=status(result, answer),
             tools_called=tools_called(current_turn(result["messages"])),
             requirements=result.get("requirements"),
             findings=result.get("findings") or {},

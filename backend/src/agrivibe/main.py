@@ -5,7 +5,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from agrivibe.api import ask, chat, feedback, knowledge
-from agrivibe.core.mcp import load_fieldsat
+from agrivibe.core.mcp import MarketConnection, load_fieldsat
 from agrivibe.dependencies import build_chat_service, get_settings
 
 # Print our own INFO lines, such as how long each rerank took. Libraries stay at WARNING.
@@ -19,12 +19,17 @@ async def lifespan(app: FastAPI):
 
     Asking an MCP server for its tools is async, so it happens here rather than in an
     lru_cache function in dependencies.py. Like the API keys, FieldSat is required:
-    the app refuses to start if the server cannot be reached.
+    the app refuses to start if the server cannot be reached. The market server (Case 1) is
+    optional: the app starts without it, and connects later when it comes up.
     """
     settings = get_settings()
     fieldsat = await load_fieldsat(settings.fieldsat_url)
     print("FieldSat tools:", ", ".join(tool.name for tool in fieldsat.tools))
-    app.state.chat_service = build_chat_service(settings, fieldsat)
+    market = MarketConnection(settings.market_url or None, settings.market_retry_s)
+    server = await market.get()
+    print("Market tools:", ", ".join(tool.name for tool in server.tools) if server else
+          "unavailable for now; price questions will say so until the market server answers")
+    app.state.chat_service = build_chat_service(settings, fieldsat, market)
     yield
 
 

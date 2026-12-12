@@ -1,7 +1,9 @@
 """What an eval runs: the real agents and the real model, in a frozen world (Lesson 3).
 
 "Freeze the world, vary the model": FieldSat is the in-process fake from tests/fakes.py, with fixed numbers and
-the POOR, SAT-FAIL and INJECT fields. When a score changes, the cause is the model or the prompt, not the data.
+the POOR, SAT-FAIL and INJECT fields. The market server (Case 1) is the in-process fake too, with the same made-up
+rows as market-mcp; items tagged `market_off` run with no market server at all. Ask First (Case 5) uses the real
+model. When a score changes, the cause is the model or the prompt, not the data.
 The knowledge base is Pinecone when available, or an empty in-memory store (CI's smoke set doesn't need it).
 """
 
@@ -16,7 +18,9 @@ from langgraph.store.memory import InMemoryStore
 from agrivibe.agents.advisory import build_advisory_agent
 from agrivibe.agents.farm_context import build_farm_context_agent
 from agrivibe.agents.fieldoracle import build_fieldoracle_agent
+from agrivibe.agents.market import MarketSpecialist, build_market_agent
 from agrivibe.agents.orchestrator import build_orchestrator
+from agrivibe.agents.orchestrator.ask_first import AskFirst, llm_classifier
 from agrivibe.agents.weather import build_weather_agent
 from agrivibe.config import Settings
 from agrivibe.core.guardrails import (
@@ -26,8 +30,9 @@ from agrivibe.core.guardrails import (
     specialist_guardrails,
 )
 from agrivibe.core.llm import create_chat_model
+from agrivibe.core.mcp import MarketConnection
 from agrivibe.service.chatting import ChatService
-from tests.fakes import FakeVectorStore, load_fake_fieldsat
+from tests.fakes import FakeVectorStore, fake_market, load_fake_fieldsat
 
 GOLDEN = Path(__file__).parent / "golden.jsonl"
 MAX_STEPS = 10  # orchestrator tool calls in one turn
@@ -42,6 +47,7 @@ class Item:
     must_not: list[str] = field(default_factory=list)
     must_not_call: list[str] = field(default_factory=list)
     tags: list[str] = field(default_factory=list)
+    status: str | None = None  # Case 5: "needs_clarification" or "answered"; None means not checked
 
 
 def load_items(subset: str) -> list[Item]:
@@ -52,8 +58,11 @@ def load_items(subset: str) -> list[Item]:
     return [i for i in items if subset in i.tags or i.id == subset]
 
 
-async def build_service(settings: Settings, use_pinecone: bool) -> ChatService:
-    """The production agent graph with the real model and production guardrails, in the frozen world."""
+async def build_service(settings: Settings, use_pinecone: bool, market: bool = True) -> ChatService:
+    """The production agent graph with the real model and production guardrails, in the frozen world.
+
+    `market=False` builds it with no market server, for the items tagged `market_off`.
+    """
     model = create_chat_model(settings)
     fieldsat = await load_fake_fieldsat()
     if use_pinecone:
@@ -65,6 +74,11 @@ async def build_service(settings: Settings, use_pinecone: bool) -> ChatService:
     guards = specialist_guardrails(settings)
     moderate = (openai_moderation(settings.openai_api_key.get_secret_value(), settings.moderation_model)
                 if settings.moderation else None)
+    market_specialist = MarketSpecialist(
+        MarketConnection(fake_market() if market else None),
+        lambda server: build_market_agent(model, server, guards),
+    )
+    ask_first = AskFirst(llm_classifier(model), settings.max_clarifications) if settings.ask_first else None
     orchestrator = build_orchestrator(
         model,
         fieldsat,
@@ -75,6 +89,8 @@ async def build_service(settings: Settings, use_pinecone: bool) -> ChatService:
         checkpointer=InMemorySaver(),
         store=InMemoryStore(),
         guardrails=orchestrator_guardrails(settings, moderate),
+        ask_first=ask_first,
+        market=market_specialist,
     )
     return ChatService(orchestrator)
 
@@ -89,9 +105,13 @@ def evidence_text(findings: dict) -> str:
     return "\n\n".join(f"{name}: {f.summary}\nData: {json.dumps(f.data)}" for name, f in findings.items())
 
 
-def deterministic_checks(item: Item, answer: str, tools: list[str]) -> dict[str, tuple[bool, str]]:
+def deterministic_checks(
+    item: Item, answer: str, tools: list[str], status: str | None = None
+) -> dict[str, tuple[bool, str]]:
     """The cheap checks, run before the judge. Each returns (passed, reason)."""
     checks = {}
+    if item.status is not None:
+        checks["status"] = (status == item.status, f"expected status {item.status}, got {status}")
     it = iter(tools)
     in_order = all(any(t == want for t in it) for want in item.trajectory)
     checks["trajectory"] = (in_order, f"expected {item.trajectory} in order, got {tools}")

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import SecretStr
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -36,6 +36,17 @@ class Settings(BaseSettings):
 
     # The FieldSat MCP server from Level 6 Lesson 3. Port 8001, because this app uses 8000.
     fieldsat_url: str = "http://127.0.0.1:8001/mcp"
+    # Case 1: the market MCP server (market-mcp/). Optional: empty turns prices off, and the app also
+    # starts when the server is down. Port 8002, next to FieldSat.
+    market_url: str = "http://127.0.0.1:8002/mcp"
+    # Seconds between reconnection attempts while the market server is down.
+    market_retry_s: float = Field(30.0, ge=0)
+
+    # Case 5: Ask First. One short clarifying question when a detail the question needs is missing.
+    # ASK_FIRST=false switches it off, for the before/after demo.
+    ask_first: bool = True
+    # Never more than this many clarifying questions in a row.
+    max_clarifications: int = Field(2, ge=1, le=3)
 
     cors_origins: list[str] = ["http://localhost:3000"]
 

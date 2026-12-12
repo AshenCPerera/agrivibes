@@ -23,7 +23,10 @@ def create_langfuse(settings: Settings) -> Langfuse | None:
     Two Lesson 3 settings: `environment` separates development traces from production ones, and
     `mask` runs on everything sent to Langfuse, so a phone number a farmer types is never stored.
     """
-    if settings.langfuse_public_key is None or settings.langfuse_secret_key is None:
+    # Blank values (LANGFUSE_PUBLIC_KEY= copied from .env.example) count as not set.
+    if not settings.langfuse_public_key or not (
+        settings.langfuse_secret_key and settings.langfuse_secret_key.get_secret_value()
+    ):
         return None
     return Langfuse(
         public_key=settings.langfuse_public_key,

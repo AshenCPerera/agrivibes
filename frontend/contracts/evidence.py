@@ -11,11 +11,14 @@ STEPS = {
     "ask_weather_agent": "Weather agent",
     "ask_farm_context_agent": "Farm context agent",
     "ask_knowledge_agent": "Knowledge agent",
+    "ask_market_agent": "Market agent",
     "ask_advisory_agent": "Advisory agent",
 }
 # Which finding each specialist leaves behind. Advisory leaves none: its work is the answer.
-FINDING_OF = {"ask_weather_agent": "weather", "ask_farm_context_agent": "farm_context", "ask_knowledge_agent": "knowledge"}
-FINDING_TITLES = {"weather": "Weather", "farm_context": "Farm context", "knowledge": "Knowledge"}
+FINDING_OF = {"ask_weather_agent": "weather", "ask_farm_context_agent": "farm_context", "ask_knowledge_agent": "knowledge",
+              "ask_market_agent": "market"}
+FINDING_TITLES = {"weather": "Weather", "farm_context": "Farm context", "knowledge": "Knowledge",
+                  "market": "Market (made-up prices)"}
 
 # A citation the knowledge agent leaves in its text: [cg-06-fertiliser-…-5] or [cg-06-…-5, cg-07-…-2].
 CITATION = re.compile(r"\s*\[([a-z]+-\d+[\w-]*(?:,\s*[a-z]+-\d+[\w-]*)*)\]")
@@ -73,9 +76,18 @@ def status(finding: Finding) -> str:
     return "Done"
 
 
+def market_numbers(data: dict) -> list[str]:
+    """The Market Agent's prices, one per variety and week, then the guaranteed price (Case 1)."""
+    prices = (data.get("get_paddy_prices") or {}).get("prices") or []
+    numbers = [f"{row['variety']} {row['week_start']} **{row['price_lkr_per_kg']:g} LKR/kg**" for row in prices]
+    for row in (data.get("get_guaranteed_price") or {}).get("prices") or []:
+        numbers.append(f"{row['variety']} guaranteed **{row['guaranteed_price_lkr_per_kg']:g} LKR/kg**")
+    return numbers
+
+
 def evidence(finding: Finding, sources: list[Source]) -> str:
     """A specialist's summary, then its numbers on one line."""
-    numbers = [
+    numbers = market_numbers(finding.data) + [
         "{} **{}**".format(*metric(key, value))
         for key, value in finding.data.items()
         if key not in HIDDEN_KEYS and not isinstance(value, dict | list)

@@ -7,9 +7,11 @@ from langgraph.store.memory import InMemoryStore
 from agrivibe.agents.advisory import build_advisory_agent
 from agrivibe.agents.farm_context import build_farm_context_agent
 from agrivibe.agents.fieldoracle import build_fieldoracle_agent
+from agrivibe.agents.market import MarketSpecialist, build_market_agent
 from agrivibe.agents.orchestrator import build_orchestrator
 from agrivibe.agents.weather import build_weather_agent
 from agrivibe.core.guardrails import advisory_guardrails, orchestrator_guardrails, specialist_guardrails
+from agrivibe.core.mcp import MarketConnection
 from agrivibe.dependencies import get_chat_service
 from agrivibe.main import app
 from agrivibe.service.chatting import ChatService
@@ -27,19 +29,28 @@ def calls(*tool_calls):
     )
 
 
-def use_orchestrator(vector_store, settings=None, moderate=None, **replies):
+def use_orchestrator(vector_store, settings=None, moderate=None, market_server=None, ask_first=None, store=None,
+                     **replies):
     """Builds the real agents, each with a scripted model, and puts them behind POST /chat.
 
     Pass `settings` to add the guardrails those settings ask for (Lesson 3), and `moderate`
-    to stand in for the moderation model.
+    to stand in for the moderation model. `market_server` is a market server for the Market Agent
+    (Case 1): a FastMCP fake, or a URL that cannot be reached. `ask_first` is the Ask First
+    middleware (Case 5). `store` lets a test pre-fill the farmer's saved field.
 
     Returns the orchestrator and the scripted models by name, so a test can read what
     each model was sent.
     """
-    names = ["orchestrator", "weather", "farm_context", "knowledge", "advisory"]
+    names = ["orchestrator", "weather", "farm_context", "knowledge", "advisory", "market"]
     models = {name: ScriptedChatModel(replies=list(replies.get(name, []))) for name in names}
     fieldsat = asyncio.run(load_fake_fieldsat())
     specialist_guards = specialist_guardrails(settings) if settings else []
+    market_specialist = None
+    if market_server is not None:
+        connection = MarketConnection(market_server, retry_seconds=0)
+        market_specialist = MarketSpecialist(
+            connection, lambda server: build_market_agent(models["market"], server, specialist_guards)
+        )
     agent = build_orchestrator(
         models["orchestrator"],
         fieldsat,
@@ -48,8 +59,10 @@ def use_orchestrator(vector_store, settings=None, moderate=None, **replies):
         build_fieldoracle_agent(models["knowledge"], vector_store),
         build_advisory_agent(models["advisory"], advisory_guardrails(settings) if settings else []),
         checkpointer=InMemorySaver(),
-        store=InMemoryStore(),
+        store=store if store is not None else InMemoryStore(),
         guardrails=orchestrator_guardrails(settings, moderate) if settings else [],
+        ask_first=ask_first,
+        market=market_specialist,
     )
     service = ChatService(agent)
     app.dependency_overrides[get_chat_service] = lambda: service

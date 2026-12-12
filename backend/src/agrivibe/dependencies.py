@@ -18,7 +18,10 @@ from agrivibe.agents.farm_context import build_farm_context_agent
 from agrivibe.agents.farm_context.prompts import SYSTEM_PROMPT as FARM_PROMPT
 from agrivibe.agents.fieldoracle import build_fieldoracle_agent
 from agrivibe.agents.fieldoracle.prompts import SYSTEM_PROMPT as KNOWLEDGE_PROMPT
+from agrivibe.agents.market import MarketSpecialist, build_market_agent
+from agrivibe.agents.market.prompts import SYSTEM_PROMPT as MARKET_PROMPT
 from agrivibe.agents.orchestrator import build_orchestrator
+from agrivibe.agents.orchestrator.ask_first import AskFirst, llm_classifier
 from agrivibe.agents.orchestrator.prompts import SYSTEM_PROMPT as ORCHESTRATOR_PROMPT
 from agrivibe.agents.weather import build_weather_agent
 from agrivibe.agents.weather.prompts import SYSTEM_PROMPT as WEATHER_PROMPT
@@ -30,7 +33,7 @@ from agrivibe.core.guardrails import (
     specialist_guardrails,
 )
 from agrivibe.core.llm import create_chat_model
-from agrivibe.core.mcp import FieldSat
+from agrivibe.core.mcp import FieldSat, MarketConnection
 from agrivibe.core.reranker import Reranker
 from agrivibe.core.tracing import Observability, create_observability, create_tracer, prompt_tracing
 from agrivibe.db.vectorstore import create_vector_store
@@ -96,7 +99,7 @@ def get_answer_service() -> AnswerService:
     return AnswerService(rag_agent, get_tracer())
 
 
-def build_chat_service(settings: Settings, fieldsat: FieldSat) -> ChatService:
+def build_chat_service(settings: Settings, fieldsat: FieldSat, market: MarketConnection | None = None) -> ChatService:
     """Builds the specialists and the orchestrator that calls them.
 
     Called once, from the lifespan in main.py: the FieldSat tools are only known after
@@ -105,6 +108,7 @@ def build_chat_service(settings: Settings, fieldsat: FieldSat) -> ChatService:
     Args:
         settings: Application settings.
         fieldsat: The tools and instructions loaded from the FieldSat MCP server.
+        market: The optional market server connection (Case 1). None turns prices off.
 
     Returns:
         The service behind POST /chat.
@@ -127,6 +131,16 @@ def build_chat_service(settings: Settings, fieldsat: FieldSat) -> ChatService:
     advisory_agent = build_advisory_agent(
         model, [*advisory_guardrails(settings), *prompt_tracing(settings, "agrivibe-advisory", ADVISORY_PROMPT)]
     )
+    # Case 1: the Market Agent is built on first use, once the (optional) market server answers. It gets the
+    # same guardrails as the FieldSat specialists: the tool-output fence and the tool error counter.
+    market_specialist = MarketSpecialist(
+        market,
+        lambda server: build_market_agent(
+            model, server, [*specialist_guards, *prompt_tracing(settings, "agrivibe-market", server.prompt(MARKET_PROMPT))]
+        ),
+    ) if market is not None else None
+    # Case 5: Ask First classifies each message with the same chat model, then code decides what to ask.
+    ask_first = AskFirst(llm_classifier(model), settings.max_clarifications) if settings.ask_first else None
     # Both live in process memory, so they reset when the app restarts.
     # In production they would be database-backed (Postgres, Redis).
     orchestrator = build_orchestrator(
@@ -143,8 +157,10 @@ def build_chat_service(settings: Settings, fieldsat: FieldSat) -> ChatService:
             openai_moderation(settings.openai_api_key.get_secret_value(), settings.moderation_model)
             if settings.moderation else None,
         ), *prompt_tracing(settings, "agrivibe-orchestrator", fieldsat.prompt(ORCHESTRATOR_PROMPT))],
+        ask_first=ask_first,
+        market=market_specialist,
     )
-    tags = [f"guardrails:{'on' if settings.guardrails else 'off'}"]
+    tags = [f"guardrails:{'on' if settings.guardrails else 'off'}", f"ask_first:{'on' if ask_first else 'off'}"]
     return ChatService(orchestrator, observability=get_observability(), tags=tags)
 
 

@@ -1,4 +1,5 @@
 from langchain.agents import create_agent
+from langchain.agents.middleware import AgentMiddleware
 from langchain_core.language_models import BaseChatModel
 from langgraph.store.base import BaseStore
 from langgraph.types import Checkpointer
@@ -19,6 +20,8 @@ def build_orchestrator(
     checkpointer: Checkpointer = None,
     store: BaseStore | None = None,
     guardrails=(),
+    ask_first: AgentMiddleware | None = None,
+    market=None,
 ):
     """Builds the orchestrator: the one agent the farmer talks to.
 
@@ -37,6 +40,9 @@ def build_orchestrator(
             farmer can ask follow-up questions.
         store: Long-term memory shared by every thread. Holds each farmer's saved field.
         guardrails: Middleware that runs before the rest (Lesson 3): moderation, PII redaction, call limits.
+        ask_first: The Ask First middleware (Case 5), or None to answer without clarifying questions. It runs
+            after the guardrails, so a refused message never gets a question.
+        market: A MarketSpecialist (Case 1), or None. ask_market_agent is there either way.
 
     Returns:
         A compiled agent graph. Run it with `ainvoke`, a `thread_id` and a `FarmerContext`.
@@ -44,13 +50,13 @@ def build_orchestrator(
     tools = [
         *pick_tools(fieldsat.tools, "list_fields"),
         save_requirements,
-        *make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, advisory_agent),
+        *make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, advisory_agent, market),
     ]
     return create_agent(
         model,
         tools=tools,
         system_prompt=fieldsat.prompt(SYSTEM_PROMPT),
-        middleware=[*guardrails, remember_the_farm],
+        middleware=[*guardrails, *([ask_first] if ask_first else []), remember_the_farm],
         state_schema=AgriVibeState,
         context_schema=FarmerContext,
         checkpointer=checkpointer,

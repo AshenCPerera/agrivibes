@@ -163,3 +163,47 @@ def fake_fieldsat() -> FastMCP:
 async def load_fake_fieldsat() -> FieldSat:
     """The fake server's tools and instructions, read by the app's own load_fieldsat."""
     return await load_fieldsat(fake_fieldsat())
+
+
+# Case 1: the market server's made-up prices (the same rows as market-mcp/data/prices.csv), newest last.
+MARKET_NOTE = "made-up demo data"
+MARKET_PRICES = {
+    "Nadu": [("2026-10-26", 108.0), ("2026-11-02", 110.0), ("2026-11-09", 112.0),
+             ("2026-11-16", 115.0), ("2026-11-23", 117.0), ("2026-11-30", 119.0)],
+    "Samba": [("2026-10-26", 132.0), ("2026-11-02", 131.0), ("2026-11-09", 129.0),
+              ("2026-11-16", 128.0), ("2026-11-23", 127.0), ("2026-11-30", 126.0)],
+}
+GUARANTEED = {"Nadu": 120.0, "Samba": 125.0}
+
+
+def fake_market() -> FastMCP:
+    """A stand-in for the market MCP server: the same two tools, fixed rows, reached in memory."""
+    mcp = FastMCP("Market (test)", instructions=(
+        "Made-up demo paddy prices. The latest week is 'last week'. Leave the variety empty in either tool to get "
+        "every variety; never guess a variety."))
+
+    def known(variety: str) -> str:
+        for name in MARKET_PRICES:
+            if name.lower() == variety.strip().lower():
+                return name
+        raise ToolError(f"VARIETY_NOT_FOUND: no prices for {variety!r}. Known varieties: Nadu, Samba.")
+
+    @mcp.tool
+    def get_paddy_prices(variety: str | None = None, weeks: int = 1) -> dict:
+        """Recent weekly paddy prices in LKR per kg, newest first. No variety: every variety."""
+        names = [known(variety)] if variety else list(MARKET_PRICES)
+        rows = [
+            {"variety": name, "week_start": week, "price_lkr_per_kg": price, "market": "Dambulla"}
+            for name in names
+            for week, price in reversed(MARKET_PRICES[name][-weeks:])
+        ]
+        return {"unit": "LKR/kg", "prices": rows, "data_note": MARKET_NOTE}
+
+    @mcp.tool
+    def get_guaranteed_price(variety: str | None = None) -> dict:
+        """The guaranteed price per variety, in LKR per kg. No variety: every variety."""
+        names = [known(variety)] if variety else list(MARKET_PRICES)
+        prices = [{"variety": name, "guaranteed_price_lkr_per_kg": GUARANTEED[name]} for name in names]
+        return {"unit": "LKR/kg", "prices": prices, "data_note": MARKET_NOTE}
+
+    return mcp

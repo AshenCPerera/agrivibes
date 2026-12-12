@@ -15,6 +15,7 @@ from langgraph.types import Command
 
 from agrivibe.agents.fieldsat import FieldContext
 from agrivibe.agents.orchestrator.memory import AgriVibeState, FarmerContext, Finding, Requirements
+from agrivibe.core.guardrails import record
 
 logger = logging.getLogger(__name__)
 
@@ -77,7 +78,14 @@ def save_requirements(
     })
 
 
-def make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, advisory_agent) -> list[BaseTool]:
+MARKET_UNAVAILABLE = (
+    "Price information is unavailable: the market server could not be reached. No price can be given."
+)
+
+
+def make_specialist_tools(
+    weather_agent, farm_context_agent, knowledge_agent, advisory_agent, market=None
+) -> list[BaseTool]:
     """Wraps each specialist agent as a tool for the orchestrator.
 
     The docstrings below are what the orchestrator reads when it decides whom to call.
@@ -89,9 +97,11 @@ def make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, ad
         farm_context_agent: Built by build_farm_context_agent.
         knowledge_agent: Built by build_fieldoracle_agent, without a checkpointer.
         advisory_agent: Built by build_advisory_agent.
+        market: A MarketSpecialist (Case 1), or None when the market is off. The tool is there either
+            way: with no market it reports that prices are unavailable, so the model never improvises one.
 
     Returns:
-        ask_weather_agent, ask_farm_context_agent, ask_knowledge_agent and ask_advisory_agent.
+        ask_weather_agent, ask_farm_context_agent, ask_knowledge_agent, ask_market_agent and ask_advisory_agent.
     """
 
     async def ask_fieldsat_agent(agent, name: str, task: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]):
@@ -163,6 +173,35 @@ def make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, ad
             finding = failed(error)
         return save_finding("knowledge", finding, runtime)
 
+    @tool(parse_docstring=True)
+    async def ask_market_agent(question: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]) -> Command:
+        """Ask the Market Agent for paddy market prices (Nadu, Samba) by week, and the guaranteed price.
+
+        Use it for price questions and for deciding whether to sell the harvest now or wait. It needs
+        no saved field. Never state a price it did not give.
+
+        Args:
+            question: What you need, for example "Nadu price last week" or "Prices over the last 6 weeks
+                and the guaranteed price, to decide whether to sell now or wait".
+        """
+        # Unlike the FieldSat specialists, a price question has no field, so there is no
+        # save_requirements check. The requirements are added to the brief when there are some.
+        task = brief(question, runtime.state.get("requirements"))
+        try:
+            agent = await market.agent() if market is not None else None
+            if agent is None:
+                record("tool_error", "ask_market_agent: market server unavailable")
+                finding = Finding(summary=MARKET_UNAVAILABLE, data={})
+            else:
+                result = await agent.ainvoke({"messages": [{"role": "user", "content": task}]})
+                report = result["structured_response"]  # a MarketReport
+                summary = report.summary if report.data else f"{MARKET_UNAVAILABLE} ({report.summary})"
+                finding = Finding(summary=summary, data=report.data or {})
+        except Exception as error:
+            logger.exception("market_agent failed")
+            finding = failed(error)
+        return save_finding("market", finding, runtime)
+
     # return_direct: the Advisory Agent's answer is the reply. The orchestrator does not reword it.
     @tool(parse_docstring=True, return_direct=True)
     async def ask_advisory_agent(decision: str, runtime: ToolRuntime[FarmerContext, AgriVibeState]) -> str:
@@ -188,4 +227,4 @@ def make_specialist_tools(weather_agent, farm_context_agent, knowledge_agent, ad
             logger.exception("%s failed", advisory_agent.name)
             return failed(error)["summary"]
 
-    return [ask_weather_agent, ask_farm_context_agent, ask_knowledge_agent, ask_advisory_agent]
+    return [ask_weather_agent, ask_farm_context_agent, ask_knowledge_agent, ask_market_agent, ask_advisory_agent]

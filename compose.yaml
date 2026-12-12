@@ -6,15 +6,31 @@ services:
     env_file: .env
     restart: unless-stopped
 
+  # Case 1: made-up paddy prices for the Market Agent. No secrets (no env_file) and no published port.
+  # The price file is mounted read-only: edit market-mcp/src/market_mcp/data/prices.csv, then
+  # `docker compose restart market` serves the new prices without a rebuild.
+  market:
+    build: ./market-mcp
+    environment:
+      MARKET_DATA_PATH: /data/prices.csv
+    volumes:
+      - ./market-mcp/src/market_mcp/data:/data:ro
+    restart: unless-stopped
+
   backend:
     build: ./backend
     env_file: .env
     environment:
       FIELDSAT_URL: http://fieldsat:8001/mcp
+      MARKET_URL: http://market:8002/mcp
       LANGFUSE_ENVIRONMENT: ${LANGFUSE_ENVIRONMENT:-production}
     depends_on:
       fieldsat:
         condition: service_healthy
+      # Start order only, not "healthy": the market is optional, so a broken market container must not
+      # stop the backend (and the whole site) from starting. The backend reconnects when it comes up.
+      market:
+        condition: service_started
     restart: unless-stopped
 
   frontend:
