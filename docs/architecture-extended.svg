@@ -1,0 +1,185 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1400 1120" width="1400" height="1120" font-family="Arial, Helvetica, sans-serif" font-size="15" fill="#222">
+  <title>AgriVibe architecture, extended with Case 1 (Market Agent) and Case 5 (Ask First)</title>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M0,0 L10,5 L0,10 z" fill="#666"/>
+    </marker>
+    <style>
+      .old { fill: #ececec; stroke: #a0a0a0; stroke-width: 1.2; }
+      .c1  { fill: #e3f3e8; stroke: #2e7d4f; stroke-width: 2; }
+      .c5  { fill: #e5edfb; stroke: #2f5fa8; stroke-width: 2; }
+      .line { fill: none; stroke: #666; stroke-width: 1.4; }
+      .dash { fill: none; stroke: #666; stroke-width: 1.3; stroke-dasharray: 6 4; }
+      .lab { font-size: 13.5px; fill: #333; }
+      .small { font-size: 12.5px; fill: #444; }
+      .tag1 { font-size: 12px; fill: #2e7d4f; font-weight: bold; }
+      .tag5 { font-size: 12px; fill: #2f5fa8; font-weight: bold; }
+      .boxlab { font-size: 13px; fill: #777; }
+    </style>
+  </defs>
+
+  <!-- Backend boundary -->
+  <rect x="30" y="228" width="1340" height="512" rx="10" fill="none" stroke="#b5b5b5" stroke-dasharray="8 5"/>
+  <text x="46" y="250" class="boxlab">Backend (FastAPI) · all agents run here</text>
+
+  <!-- Farmer -->
+  <rect x="600" y="20" width="200" height="44" rx="22" class="old"/>
+  <text x="700" y="47" text-anchor="middle">Farmer</text>
+  <path d="M700,64 V128" class="line" marker-end="url(#arrow)"/>
+  <text x="708" y="101" class="lab">question</text>
+
+  <!-- Frontend -->
+  <rect x="590" y="130" width="220" height="52" class="old"/>
+  <text x="700" y="161" text-anchor="middle">Gradio frontend</text>
+
+  <!-- Frontend to guardrails -->
+  <path d="M700,182 V258" class="line" marker-end="url(#arrow)"/>
+  <text x="708" y="222" class="lab">HTTP /chat</text>
+
+  <!-- Guardrails -->
+  <rect x="590" y="260" width="220" height="52" class="old"/>
+  <text x="700" y="282" text-anchor="middle">Guardrails</text>
+  <text x="700" y="301" text-anchor="middle" class="small">moderation, PII redaction</text>
+  <path d="M700,312 V348" class="line" marker-end="url(#arrow)"/>
+
+  <!-- Ask First (Case 5) -->
+  <rect x="590" y="350" width="220" height="64" class="c5"/>
+  <text x="700" y="372" text-anchor="middle" font-weight="bold">Ask First</text>
+  <text x="700" y="391" text-anchor="middle" class="small">classifier + NEEDS table</text>
+  <text x="700" y="408" text-anchor="middle" class="tag5">NEW · Case 5</text>
+  <path d="M700,414 V458" class="line" marker-end="url(#arrow)"/>
+  <text x="708" y="441" class="lab">nothing missing</text>
+
+  <!-- Ask First: one question back to the frontend -->
+  <path d="M590,368 H520 V166 H588" class="line" stroke="#2f5fa8" marker-end="url(#arrow)"/>
+  <text x="510" y="276" text-anchor="end" class="lab" fill="#2f5fa8">one short question</text>
+  <text x="510" y="294" text-anchor="end" class="small" fill="#2f5fa8">status: needs_clarification</text>
+  <text x="510" y="311" text-anchor="end" class="small" fill="#2f5fa8">no specialist runs</text>
+
+  <!-- Orchestrator -->
+  <rect x="590" y="460" width="220" height="56" class="old"/>
+  <text x="700" y="485" text-anchor="middle">Orchestrator</text>
+  <text x="700" y="504" text-anchor="middle">agent</text>
+
+  <!-- Answer back to the frontend -->
+  <path d="M810,488 H880 V156 H812" class="line" marker-end="url(#arrow)"/>
+  <text x="890" y="300" class="lab">grounded answer</text>
+  <text x="890" y="318" class="small">status: answered</text>
+
+  <!-- Central memory -->
+  <path d="M70,420 v118 a110,13 0 0,0 220,0 v-118 a110,13 0 0,1 -220,0 z" class="old"/>
+  <ellipse cx="180" cy="420" rx="110" ry="13" class="old"/>
+  <text x="180" y="456" text-anchor="middle">Central memory</text>
+  <text x="180" y="476" text-anchor="middle" class="small">requirements, findings,</text>
+  <text x="180" y="493" text-anchor="middle" class="small">saved field</text>
+  <text x="180" y="512" text-anchor="middle" class="small" fill="#2f5fa8">+ clarification (Case 5)</text>
+  <text x="180" y="528" text-anchor="middle" class="small" fill="#2e7d4f">+ market finding (Case 1)</text>
+
+  <!-- Orchestrator <-> memory -->
+  <path d="M588,492 H292" class="line" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <!-- Ask First reads memory -->
+  <path d="M590,400 H330 V420 H292" class="dash" stroke="#2f5fa8" marker-end="url(#arrow)"/>
+  <text x="340" y="392" class="small" fill="#2f5fa8">reads saved field + pending question</text>
+
+  <!-- Tool bus -->
+  <path d="M700,516 V575" class="line"/>
+  <path d="M160,575 H1230" class="line"/>
+  <path d="M160,575 V638" class="line" marker-end="url(#arrow)"/>
+  <path d="M410,575 V638" class="line" marker-end="url(#arrow)"/>
+  <path d="M690,575 V638" class="line" marker-end="url(#arrow)"/>
+  <path d="M960,575 V638" class="line" stroke="#2e7d4f" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M1230,575 V638" class="line" marker-end="url(#arrow)"/>
+  <text x="168" y="612" class="lab">ask_weather_agent</text>
+  <text x="418" y="612" class="lab">ask_farm_context_agent</text>
+  <text x="698" y="612" class="lab">ask_knowledge_agent</text>
+  <text x="968" y="606" class="lab" fill="#2e7d4f" font-weight="bold">ask_market_agent</text>
+  <text x="968" y="623" class="tag1">NEW · Case 1</text>
+  <text x="1238" y="612" class="lab">ask_advisory_agent</text>
+
+  <!-- Agents -->
+  <rect x="60" y="640" width="200" height="56" class="old"/>
+  <text x="160" y="673" text-anchor="middle">Weather Agent</text>
+
+  <rect x="310" y="640" width="200" height="56" class="old"/>
+  <text x="410" y="665" text-anchor="middle">Farm Context</text>
+  <text x="410" y="684" text-anchor="middle">Agent</text>
+
+  <rect x="590" y="640" width="200" height="66" class="old"/>
+  <text x="690" y="662" text-anchor="middle">Agri Knowledge</text>
+  <text x="690" y="680" text-anchor="middle">Agent</text>
+  <text x="690" y="698" text-anchor="middle">FieldOracle</text>
+
+  <rect x="860" y="640" width="200" height="66" class="c1"/>
+  <text x="960" y="664" text-anchor="middle" font-weight="bold">Market Agent</text>
+  <text x="960" y="684" text-anchor="middle" class="small">prices with unit + week,</text>
+  <text x="960" y="700" text-anchor="middle" class="small">never estimates</text>
+
+  <rect x="1130" y="640" width="200" height="66" class="old"/>
+  <text x="1230" y="664" text-anchor="middle">Advisory Agent</text>
+  <text x="1230" y="684" text-anchor="middle" class="small">reads all findings,</text>
+  <text x="1230" y="700" text-anchor="middle" class="small" fill="#2e7d4f">incl. market: sell or wait</text>
+
+  <!-- Weather / Farm Context to FieldSat -->
+  <path d="M160,696 V762 H255 V798" class="line" marker-end="url(#arrow)"/>
+  <path d="M410,696 V762 H315 V798" class="line" marker-end="url(#arrow)"/>
+  <text x="168" y="785" class="lab">MCP</text>
+  <text x="365" y="785" class="lab">MCP</text>
+
+  <rect x="185" y="800" width="200" height="58" class="old"/>
+  <text x="285" y="825" text-anchor="middle">FieldSat MCP</text>
+  <text x="285" y="845" text-anchor="middle">server :8001</text>
+
+  <path d="M255,858 V895 H160 V928" class="line" marker-end="url(#arrow)"/>
+  <path d="M315,858 V895 H410 V928" class="line" marker-end="url(#arrow)"/>
+
+  <rect x="70" y="930" width="180" height="52" class="old"/>
+  <text x="160" y="961" text-anchor="middle">Open-Meteo</text>
+  <rect x="320" y="930" width="180" height="58" class="old"/>
+  <text x="410" y="955" text-anchor="middle">Copernicus</text>
+  <text x="410" y="975" text-anchor="middle">Sentinel-2</text>
+
+  <!-- Knowledge to Pinecone -->
+  <path d="M690,706 V800" class="line" marker-end="url(#arrow)"/>
+  <text x="698" y="762" class="lab">search + rerank</text>
+  <path d="M615,812 v52 a75,11 0 0,0 150,0 v-52 a75,11 0 0,1 -150,0 z" class="old"/>
+  <ellipse cx="690" cy="812" rx="75" ry="11" class="old"/>
+  <text x="690" y="848" text-anchor="middle">Pinecone index</text>
+
+  <!-- Market Agent to Market MCP -->
+  <path d="M960,706 V798" class="line" stroke="#2e7d4f" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="968" y="748" class="lab" fill="#2e7d4f">MCP</text>
+  <text x="968" y="766" class="small" fill="#2e7d4f">MARKET_URL</text>
+
+  <rect x="850" y="800" width="220" height="90" class="c1"/>
+  <text x="960" y="823" text-anchor="middle" font-weight="bold">Market MCP server</text>
+  <text x="960" y="843" text-anchor="middle" class="small">market-mcp :8002</text>
+  <text x="960" y="862" text-anchor="middle" class="small">get_paddy_prices</text>
+  <text x="960" y="880" text-anchor="middle" class="small">get_guaranteed_price</text>
+
+  <path d="M960,890 V936" class="line" stroke="#2e7d4f" stroke-width="2" marker-end="url(#arrow)"/>
+  <text x="968" y="918" class="small" fill="#2e7d4f">read once at startup</text>
+
+  <!-- prices.csv (document shape) -->
+  <path d="M840,938 H1062 L1080,956 V1012 H840 Z" class="c1"/>
+  <path d="M1062,938 V956 H1080" fill="none" stroke="#2e7d4f" stroke-width="1.5"/>
+  <text x="960" y="962" text-anchor="middle" font-weight="bold">prices.csv</text>
+  <text x="960" y="982" text-anchor="middle" class="small">12 rows · Nadu, Samba · 6 weeks</text>
+  <text x="960" y="1000" text-anchor="middle" class="small">MADE-UP DEMO DATA · read-only</text>
+
+  <!-- Market down note -->
+  <text x="1090" y="826" class="small" fill="#2e7d4f">Optional service: if it is down,</text>
+  <text x="1090" y="843" class="small" fill="#2e7d4f">the answer says "price information</text>
+  <text x="1090" y="860" class="small" fill="#2e7d4f">is unavailable", never a guess.</text>
+  <text x="1090" y="877" class="small" fill="#2e7d4f">The backend retries every 30 s.</text>
+
+  <!-- Legend -->
+  <g transform="translate(60,1048)">
+    <rect x="0" y="0" width="26" height="18" class="old"/>
+    <text x="36" y="14" class="lab">Existing AgriVibe</text>
+    <rect x="190" y="0" width="26" height="18" class="c1"/>
+    <text x="226" y="14" class="lab">New in Case 1 (Market Agent)</text>
+    <rect x="460" y="0" width="26" height="18" class="c5"/>
+    <text x="496" y="14" class="lab">New in Case 5 (Ask First)</text>
+    <text x="0" y="46" class="small">Only the frontend (port 7860) is public. The backend, FieldSat and the market server are reachable only inside the Docker Compose network.</text>
+  </g>
+</svg>
