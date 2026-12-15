@@ -8,3 +8,7 @@ __pycache__/
 .DS_Store
 backend/evals/results/*
 !backend/evals/results/.gitkeep
+
+# Personal planning notes: kept on my PC only, never committed
+docs/implementation-plan-*.md
+docs/task-list-*.md
