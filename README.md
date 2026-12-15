@@ -50,6 +50,25 @@ The app runs at http://localhost:7860.
 The market prices come from `market-mcp/src/market_mcp/data/prices.csv`, mounted read-only into the
 `market` container. Edit it, then `docker compose restart market`: no rebuild needed.
 
+## Deploy from GitHub Container Registry
+
+Every push to `main` that changes a service builds its image and publishes it to GHCR
+(`.github/workflows/images.yml`), tagged `latest` and `sha-<commit>`:
+`ghcr.io/ashencperera/agrivibe-fieldsat`, `-market`, `-backend` and `-frontend`.
+The server only pulls and runs them, so it builds nothing:
+
+```bash
+git clone https://github.com/AshenCPerera/agrivibes.git && cd agrivibes
+# copy your .env here (never commit it)
+docker compose -f compose.yaml -f compose.ghcr.yaml pull
+docker compose -f compose.yaml -f compose.ghcr.yaml up -d
+```
+
+To update, run the same `pull` and `up -d` again. To run a known version, set
+`AGRIVIBE_TAG=sha-<commit>`. Pushes to the `ghcr-images` test branch publish images tagged
+`ghcr-images` instead of `latest`; run them with `AGRIVIBE_TAG=ghcr-images`. If the packages are private, sign in first with
+`docker login ghcr.io -u <github-user>` and a token that has `read:packages`.
+
 ## Extensions
 
 - **Case 1, Market Agent.** A fifth specialist, `ask_market_agent`, reads made-up paddy prices

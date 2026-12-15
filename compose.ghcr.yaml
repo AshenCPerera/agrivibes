@@ -1,0 +1,24 @@
+# Runs AgriVibe from the images that .github/workflows/images.yml publishes to GHCR. Nothing is built
+# on the server, so a small instance is enough. Use it on top of compose.yaml:
+#
+#   docker compose -f compose.yaml -f compose.ghcr.yaml pull
+#   docker compose -f compose.yaml -f compose.ghcr.yaml up -d
+#
+# AGRIVIBE_TAG picks the version: `latest` (default) or a commit, such as AGRIVIBE_TAG=sha-087ded5.
+# GHCR_OWNER is the GitHub account, in lower case.
+services:
+  fieldsat:
+    image: ghcr.io/${GHCR_OWNER:-ashencperera}/agrivibe-fieldsat:${AGRIVIBE_TAG:-latest}
+    build: !reset null
+
+  market:
+    image: ghcr.io/${GHCR_OWNER:-ashencperera}/agrivibe-market:${AGRIVIBE_TAG:-latest}
+    build: !reset null
+
+  backend:
+    image: ghcr.io/${GHCR_OWNER:-ashencperera}/agrivibe-backend:${AGRIVIBE_TAG:-latest}
+    build: !reset null
+
+  frontend:
+    image: ghcr.io/${GHCR_OWNER:-ashencperera}/agrivibe-frontend:${AGRIVIBE_TAG:-latest}
+    build: !reset null
