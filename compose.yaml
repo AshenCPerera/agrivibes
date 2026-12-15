@@ -39,6 +39,7 @@ services:
       AGRIVIBE_API: http://backend:8000
       AGRIVIBE_BACKEND_MODE: lesson2
       AGRIVIBE_TIMEOUT: "180"
+      FARMER_NAME: ${FARMER_NAME:-Nimal Perera}
     depends_on:
       backend:
         condition: service_healthy
