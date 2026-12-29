@@ -293,3 +293,7 @@ The golden items `sell-or-wait-minneriya` and `ask-price-no-variety` are tagged 
   tools return every variety when none is named); some price answers dropped the made-up label (fixed:
   the orchestrator must say it); "red raw rice" was treated as a missing variety (fixed in the
   classifier prompt, see the Case 5 limitation).
+  
+## Demo Video URL
+
+- Youtube - https://youtu.be/guM80Qid0tg
